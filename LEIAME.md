@@ -41,7 +41,7 @@ Sem os códigos do Supabase o app roda em **modo demonstração** (dados só no 
 ## Uso no dia a dia
 1. **Pacientes → Novo paciente**: serviço (3, 6, 9 meses ou exceção), frequência do check-in.
 2. **Novo check-in**: começa com as perguntas padrão (ou com as da última vez desse paciente). Edite o texto, tire, reordene, puxe do banco ou crie perguntas só para ele.
-3. **Abrir no WhatsApp**: a mensagem sai pronta com o link; você aperta enviar.
+3. **Link fixo**: cada paciente tem um link que não muda (aparece na ficha dele). Mande uma vez; a cada check-in novo, o mesmo link abre as perguntas da vez. O botão **Abrir no WhatsApp** já manda esse link com a mensagem pronta.
 4. O paciente aceita o termo (só na primeira vez) e responde, uma pergunta por tela. Se fechar no meio, continua de onde parou.
 5. **Início** mostra quem está para enviar, respostas novas, quem não respondeu (botão de lembrete) e acompanhamentos terminando.
 6. **Paciente → Evolução**: gráficos (adesão, energia, água, peso…) e a tabela semana a semana.

@@ -2,8 +2,10 @@
 {
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const token = new URLSearchParams(location.search).get('t') || '';
-const RASC = 'retorno_rascunho_' + token.slice(0, 16);
+const qs = new URLSearchParams(location.search);
+let token = qs.get('t') || '';
+const linkFixo = qs.get('p') || '';
+let RASC = 'retorno_rascunho_' + token.slice(0, 16);
 let C = null, passo = -1, resp = {}, aceite = false, enviando = false;
 let telas = [];
 
@@ -11,16 +13,18 @@ const salvaRasc = () => { try { localStorage.setItem(RASC, JSON.stringify({ resp
 const lerRasc = () => { try { return JSON.parse(localStorage.getItem(RASC)) || null; } catch (e) { return null; } };
 
 function tela(html, foot = ''){
-  const total = C ? C.perguntas.length : 0; const qi = telas[passo]?.tipo === 'q' ? telas[passo].i + 1 : passo >= telas.length - 1 ? total : 0;
+  const total = C && C.perguntas ? C.perguntas.length : 0; const qi = telas[passo]?.tipo === 'q' ? telas[passo].i + 1 : passo >= telas.length - 1 ? total : 0;
   $('#ck').innerHTML = `<header class="ck-top"><div class="who">${C ? esc(C.profissional || 'Seu nutricionista') + (C.crn ? ' · ' + esc(C.crn) : '') : 'Check-in'}</div><b style="font-size:17px">Check-in</b>${total ? `<div class="bar" aria-hidden="true"><i style="width:${Math.round(qi / total * 100)}%"></i></div>` : ''}</header><section class="ck-body">${html}</section>${foot ? `<footer class="ck-foot">${foot}</footer>` : ''}`;
   window.scrollTo(0, 0);
 }
 function erro(t){ tela(`<div class="hero done"><h1>Ops</h1><p class="muted">${esc(t)}</p></div>`); }
 
 async function abrir(){
-  if (!token) return erro('Este link está incompleto. Peça um novo ao seu nutricionista.');
-  try { C = await DB.abrirCheckin(token); } catch (e) { return erro('Não consegui carregar agora. Verifique a internet e tente de novo.'); }
-  if (!C) return erro('Este check-in não existe mais ou foi cancelado. Peça um novo ao seu nutricionista.');
+  if (!token && !linkFixo) return erro('Este link está incompleto. Peça um novo ao seu nutricionista.');
+  try { C = linkFixo ? await DB.abrirPorPaciente(linkFixo) : await DB.abrirCheckin(token); } catch (e) { return erro('Não consegui carregar agora. Verifique a internet e tente de novo.'); }
+  if (!C) return erro(linkFixo ? 'Este link não está mais ativo. Fale com o seu nutricionista.' : 'Este check-in não existe mais ou foi cancelado. Peça um novo ao seu nutricionista.');
+  if (C.sem_checkin) return tela(`<div class="hero done" style="flex:1"><h1>Oi, ${esc(C.primeiro_nome)}!</h1><p class="muted" style="font-size:17px;margin:0">Nenhum check-in liberado agora. Quando ${esc(C.profissional ? primeiro(C.profissional) : 'o seu nutricionista')} liberar o próximo, é só abrir este mesmo link.</p><p class="small">Dica: salve este link nos favoritos do celular.</p></div>`);
+  if (linkFixo) { token = C.token; RASC = 'retorno_rascunho_' + token.slice(0, 16); }
   if (C.status === 'respondido') return obrigado(true);
   telas = [{ tipo: 'capa' }, ...(C.precisa_consentimento ? [{ tipo: 'termo' }] : []), ...C.perguntas.map((q, i) => ({ tipo: 'q', i })), { tipo: 'fim' }];
   const r = lerRasc(); if (r) { resp = r.resp || {}; }

@@ -164,3 +164,42 @@ revoke all on function public.checkin_abrir(text) from public;
 revoke all on function public.checkin_responder(text, jsonb, boolean) from public;
 grant execute on function public.checkin_abrir(text) to anon, authenticated;
 grant execute on function public.checkin_responder(text, jsonb, boolean) to anon, authenticated;
+
+-- ---------- Link fixo por paciente ----------
+-- Cada paciente tem um link que não muda; ele sempre abre o check-in em aberto mais recente.
+alter table public.pacientes add column if not exists link_token text unique
+  default (replace(gen_random_uuid()::text,'-','') || replace(gen_random_uuid()::text,'-',''));
+update public.pacientes set link_token = replace(gen_random_uuid()::text,'-','') || replace(gen_random_uuid()::text,'-','') where link_token is null;
+alter table public.pacientes alter column link_token set not null;
+
+create or replace function public.checkin_paciente_abrir(p_link text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  p public.pacientes;
+  c public.checkins;
+  cfg public.config;
+begin
+  if p_link is null or length(p_link) < 32 then return null; end if;
+  select * into p from public.pacientes where link_token = p_link;
+  if not found or p.status = 'finalizado' then return null; end if;
+  select * into cfg from public.config where owner = p.owner;
+  select * into c from public.checkins
+   where paciente_id = p.id and status = 'aberto'
+   order by criado_em desc limit 1;
+  if not found then
+    return jsonb_build_object(
+      'sem_checkin', true,
+      'primeiro_nome', split_part(trim(p.nome), ' ', 1),
+      'profissional', coalesce(cfg.nome, ''),
+      'crn', coalesce(cfg.crn, ''));
+  end if;
+  return public.checkin_abrir(c.token) || jsonb_build_object('token', c.token);
+end;
+$$;
+
+revoke all on function public.checkin_paciente_abrir(text) from public;
+grant execute on function public.checkin_paciente_abrir(text) to anon, authenticated;

@@ -51,7 +51,9 @@ const iniciais = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).slice(
 function foneWa(t){ let d = String(t || '').replace(/\D/g, ''); if (!d) return ''; if (d.length <= 11) d = '55' + d; return d; }
 function waUrl(tel, texto){ const n = foneWa(tel); return `https://wa.me/${n}${texto ? '?text=' + encodeURIComponent(texto) : ''}`; }
 function linkCheckin(token){ return new URL('checkin.html?t=' + token, location.href).href; }
-function msgCheckin(p, token){ const tpl = S.cfg.msg_whatsapp || window.MSG_PADRAO; return tpl.replaceAll('{primeiro_nome}', primeiro(p.nome)).replaceAll('{nome}', p.nome).replaceAll('{link}', linkCheckin(token)).replaceAll('{profissional}', S.cfg.nome || ''); }
+function linkPaciente(p){ return p.link_token ? new URL('checkin.html?p=' + p.link_token, location.href).href : ''; }
+const linkEnvio = (p, token) => linkPaciente(p) || linkCheckin(token);
+function msgCheckin(p, token){ const tpl = S.cfg.msg_whatsapp || window.MSG_PADRAO; return tpl.replaceAll('{primeiro_nome}', primeiro(p.nome)).replaceAll('{nome}', p.nome).replaceAll('{link}', linkEnvio(p, token)).replaceAll('{profissional}', S.cfg.nome || ''); }
 const primeiro = n => String(n || '').trim().split(/\s+/)[0];
 function agendaUrl(p){
   const u = new URL('https://calendar.google.com/calendar/render');
@@ -121,7 +123,7 @@ function vInicio(){
   <div class="grid2">
     <section class="panel"><div class="wh"><h2>Para enviar hoje</h2>${pill(enviar.length + ' paciente' + (enviar.length === 1 ? '' : 's'), enviar.length ? 'warn' : '')}</div><div class="wb">${enviar.length ? enviar.map(s => `<div class="li"><span class="avatar">${esc(iniciais(s.p.nome))}</span><div class="grow"><b>${esc(s.p.nome)}</b><div class="small">${s.ult ? 'Último check-in em ' + fmt(s.ult.criado_em) : 'Ainda sem check-in'} · a cada ${s.p.frequencia_dias} dias</div></div><button class="btn primary sm" data-novo="${s.p.id}">Montar check-in</button></div>`).join('') : '<div class="empty">Nenhum check-in vencendo hoje.</div>'}</div></section>
     <section class="panel"><div class="wh"><h2>Respostas novas</h2>${pill(rev.length + ' para revisar', rev.length ? 'bad' : '')}</div><div class="wb">${rev.length ? rev.map(c => { const p = PAC(c.paciente_id) || {}; return `<div class="li" style="cursor:pointer" data-ver="${c.id}"><span class="avatar">${esc(iniciais(p.nome))}</span><div class="grow"><b>${esc(p.nome)}</b><div class="small">Respondeu em ${fmt(c.respondido_em)}${resumoAdesao(c)}</div></div><button class="btn sm">Ver respostas</button></div>`; }).join('') : '<div class="empty">Tudo revisado.</div>'}</div></section>
-    <section class="panel"><div class="wh"><h2>Aguardando resposta</h2></div><div class="wb">${aguardando.length ? aguardando.map(s => { const d = -diasAte(s.aberto.enviado_em || s.aberto.criado_em); return `<div class="li"><span class="avatar">${esc(iniciais(s.p.nome))}</span><div class="grow"><b>${esc(s.p.nome)}</b><div class="small">${s.aberto.enviado_em ? 'Enviado' : 'Criado'} há ${d} ${d === 1 ? 'dia' : 'dias'}</div></div><a class="btn sm" target="_blank" rel="noopener" href="${esc(waUrl(s.p.whatsapp, 'Oi, ' + primeiro(s.p.nome) + '! Passando para lembrar do seu check-in: ' + linkCheckin(s.aberto.token)))}">${ic('wa')}Lembrar</a></div>`; }).join('') : '<div class="empty">Ninguém pendente.</div>'}</div></section>
+    <section class="panel"><div class="wh"><h2>Aguardando resposta</h2></div><div class="wb">${aguardando.length ? aguardando.map(s => { const d = -diasAte(s.aberto.enviado_em || s.aberto.criado_em); return `<div class="li"><span class="avatar">${esc(iniciais(s.p.nome))}</span><div class="grow"><b>${esc(s.p.nome)}</b><div class="small">${s.aberto.enviado_em ? 'Enviado' : 'Criado'} há ${d} ${d === 1 ? 'dia' : 'dias'}</div></div><a class="btn sm" target="_blank" rel="noopener" href="${esc(waUrl(s.p.whatsapp, 'Oi, ' + primeiro(s.p.nome) + '! Passando para lembrar do seu check-in: ' + linkEnvio(s.p, s.aberto.token)))}">${ic('wa')}Lembrar</a></div>`; }).join('') : '<div class="empty">Ninguém pendente.</div>'}</div></section>
     <section class="panel"><div class="wh"><h2>Acompanhamentos terminando</h2><span class="small">próximos 15 dias</span></div><div class="wb">${terminando.length ? terminando.map(p => { const d = diasAte(p.fim); return `<div class="li" style="cursor:pointer" onclick="location.hash='paciente/${p.id}'"><span class="avatar">${esc(iniciais(p.nome))}</span><div class="grow"><b>${esc(p.nome)}</b><div class="small">${esc(p.servico || '')} · termina em ${fmt(p.fim)}</div></div>${pill(d < 0 ? 'Terminou' : d === 0 ? 'Hoje' : 'em ' + d + ' d', d <= 3 ? 'bad' : 'warn')}</div>`; }).join('') : '<div class="empty">Nenhum terminando.</div>'}</div></section>
   </div>`;
 }
@@ -198,6 +200,7 @@ function vPaciente(id){
   <div class="toolbar"><div style="display:flex;gap:14px;align-items:center"><span class="avatar" style="width:52px;height:52px;font-size:18px">${esc(iniciais(p.nome))}</span><div><h1>${esc(p.nome)}</h1><div class="small" style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${p.status === 'ativo' ? pill('Ativo', 'good') : p.status === 'pausado' ? pill('Pausado', 'warn') : pill('Finalizado')} ${esc(p.servico || '')}${p.fim ? ` · termina em ${fmt(p.fim)}${d !== null && d >= 0 && d <= 15 ? ' ' + pill('faltam ' + d + ' d', 'warn') : ''}` : ''} · check-in a cada ${p.frequencia_dias} dias</div></div></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" target="_blank" rel="noopener" href="${esc(waUrl(p.whatsapp))}">${ic('wa')}WhatsApp</a><a class="btn" target="_blank" rel="noopener" href="${esc(agendaUrl(p))}" title="Abre o Google Agenda com a consulta preenchida. Clique em Adicionar videoconferência do Google Meet antes de salvar.">${ic('cal')}Agendar consulta</a><button class="btn" id="edP">${ic('edit')}Editar</button>${s.aberto ? `<button class="btn primary" id="verAb">Check-in em aberto</button>` : `<button class="btn primary" id="novoC">${ic('plus')}Novo check-in</button>`}</div></div>
   ${s.aberto ? `<div class="hint">Check-in criado em ${fmt(s.aberto.criado_em)} ainda sem resposta. <a href="#" id="verAb2">Ver link e reenviar</a></div>` : s.devido && p.status === 'ativo' ? `<div class="hint warn">O check-in deste paciente venceu. Monte o próximo quando quiser.</div>` : p.status === 'ativo' ? `<div class="hint">Próximo check-in em ${fmt(s.prox)}.</div>` : ''}
+  ${p.link_token ? `<section class="panel pad" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="grow" style="min-width:220px"><div class="small">Link fixo de check-in de ${esc(primeiro(p.nome))}. Mande uma vez; ele sempre abre o check-in da vez.</div><input class="in" readonly id="lnkFixo" value="${esc(linkPaciente(p))}" aria-label="Link fixo do paciente" style="margin-top:6px"></div><button class="btn" id="cpFixo">${ic('copy')}Copiar link</button><a class="btn wa" target="_blank" rel="noopener" href="${esc(waUrl(p.whatsapp, 'Oi, ' + primeiro(p.nome) + '! Este é o seu link de check-in. Salva aí, ele vale para todos os próximos: ' + linkPaciente(p)))}">${ic('wa')}Mandar link</a></section>` : ''}
   <div class="tabs">${[['evolucao','Evolução'],['checkins','Check-ins (' + lst.length + ')'],['dados','Dados']].map(([k, t]) => `<button class="${aba === k ? 'on' : ''}" data-aba="${k}">${t}</button>`).join('')}</div>
   ${aba === 'evolucao' ? evolucao(p) : aba === 'checkins' ? listaCheckins(p) : dadosPaciente(p)}`;
 }
@@ -205,6 +208,7 @@ BIND.paciente = id => {
   const p = PAC(id); if (!p) return;
   $$('[data-aba]').forEach(b => b.onclick = () => { S.aba[id] = b.dataset.aba; render(); });
   $('#edP').onclick = () => formPaciente(p);
+  if ($('#cpFixo')) $('#cpFixo').onclick = () => copiar(linkPaciente(p));
   if ($('#novoC')) $('#novoC').onclick = () => editorCheckin(p);
   const ab = situacao(p).aberto; ['#verAb', '#verAb2'].forEach(s => { if ($(s)) $(s).onclick = e => { e.preventDefault(); verCheckin(ab); }; });
   $$('[data-ver]').forEach(b => b.onclick = () => verCheckin(S.checkins.find(c => c.id === b.dataset.ver)));
@@ -338,10 +342,10 @@ function lerCamposPergunta(px){
 
 /* ---------- envio ---------- */
 function enviar(c){
-  const p = PAC(c.paciente_id); const link = linkCheckin(c.token); const msg = msgCheckin(p, c.token);
+  const p = PAC(c.paciente_id); const link = linkEnvio(p, c.token); const msg = msgCheckin(p, c.token);
   modal({ title: 'Check-in pronto', sub: 'Mande para ' + esc(p.nome) + ' pelo WhatsApp.', body: `
     <div class="hint" style="white-space:pre-wrap">${esc(msg)}</div>
-    <div class="row"><input class="in" readonly value="${esc(link)}" aria-label="Link do check-in"><button class="btn" id="cpL" style="flex:0 0 auto">${ic('copy')}Copiar link</button></div>
+    ${linkPaciente(p) ? '<div class="small">Este é o link fixo de ' + esc(primeiro(p.nome)) + '. Ele abre sempre o check-in da vez.</div>' : ''}<div class="row"><input class="in" readonly value="${esc(link)}" aria-label="Link do check-in"><button class="btn" id="cpL" style="flex:0 0 auto">${ic('copy')}Copiar link</button></div>
     ${foneWa(p.whatsapp) ? '' : '<div class="hint warn">Este paciente está sem WhatsApp cadastrado. O WhatsApp vai abrir para você escolher o contato.</div>'}
     <div class="small">O WhatsApp abre com a mensagem escrita; você só aperta enviar. Para o envio sair sozinho, sem clique, seria preciso a API oficial do WhatsApp (paga por mensagem).</div>
     ${c.enviado_em ? `<div class="small">Último envio marcado em ${fmt(c.enviado_em)}.</div>` : ''}`,
