@@ -1,6 +1,6 @@
-// Preencha com os dados do seu projeto no Supabase (Project Settings > API).
+// Projeto Supabase "retorno" (São Paulo). A chave publishable é pública por natureza; a segurança vem das regras do banco.
 // Enquanto estiver vazio, o app roda em MODO DEMONSTRAÇÃO: os dados ficam só neste navegador.
 window.RETORNO_CONFIG = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: ''
+  SUPABASE_URL: 'https://slhudixuglbbvxkjyjre.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_mBuaf7SGZcDP_zCAOLQAow_HhZSJ2Lo'
 };

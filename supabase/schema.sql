@@ -91,6 +91,9 @@ create policy dono_checkins  on public.checkins  for all to authenticated
   using (owner = auth.uid())
   with check (owner = auth.uid() and exists (select 1 from public.pacientes p where p.id = paciente_id and p.owner = auth.uid()));
 
+-- O profissional logado acessa as tabelas (as regras acima filtram só as linhas dele).
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.config, public.perguntas, public.pacientes, public.checkins to authenticated;
 -- Visitantes sem login (o paciente) não leem nenhuma tabela.
 revoke all on public.config, public.perguntas, public.pacientes, public.checkins from anon;
 
