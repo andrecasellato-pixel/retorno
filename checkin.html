@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Check-in</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14634f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2314634f'/%3E%3Cpath d='M6 12.5l4 4 8-9' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<style>
+body{background:var(--surface)}
+.ck{min-height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
+.ck-top{background:var(--accent);color:var(--accent-ink);padding:calc(16px + env(safe-area-inset-top)) 20px 16px;display:flex;flex-direction:column;gap:10px}
+.ck-top .who{font-size:13.5px;opacity:.9}
+.bar{height:5px;background:rgba(255,255,255,.28);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:currentColor;transition:width .25s}
+.ck-body{flex:1;padding:24px 20px;display:flex;flex-direction:column;gap:16px}
+.ck-foot{padding:12px 20px calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px;position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line)}
+.ck-foot .btn{flex:1;min-height:50px;font-size:16px}
+.qn{font-size:13px;color:var(--muted);font-weight:500}
+.qt{font-size:22px;font-weight:700;line-height:1.25;margin:0}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:14px 16px;cursor:pointer;font-size:16px;min-height:54px}
+.opt.on{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
+.opt .box{width:20px;height:20px;border:2px solid var(--line);border-radius:50%;flex:none;display:grid;place-items:center}
+.opt.multi .box{border-radius:6px}
+.opt.on .box{border-color:var(--accent);background:var(--accent)}
+.opt.on .box::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent-ink)}
+.opt.multi.on .box::after{border-radius:2px}
+.scale{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.scale button{min-height:52px;border:1.5px solid var(--line);background:var(--surface);border-radius:12px;font-size:18px;font-weight:600;cursor:pointer}
+.scale button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.scale-l{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.num{display:flex;align-items:center;gap:10px}.num input{font-size:28px;font-weight:700;width:150px;text-align:center;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--surface)}
+.num span{font-size:20px;color:var(--muted)}
+textarea.big,input.big{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;font-size:16px;background:var(--surface)}
+.hero{display:flex;flex-direction:column;gap:14px;padding-top:10vh}
+.hero h1{font-size:30px}
+.done{align-items:center;text-align:center;justify-content:center}
+.done .ok{width:76px;height:76px;border-radius:50%;background:var(--good-bg);color:var(--good);display:grid;place-items:center}
+.termo{background:var(--surface-2);border-radius:12px;padding:14px 16px;font-size:14.5px;white-space:pre-wrap}
+@media (min-width:600px){.ck{border-left:1px solid var(--line);border-right:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<main class="ck" id="ck"><div class="ck-body"><p class="muted">Carregando o seu check-in…</p></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/db.js"></script>
+<script src="js/checkin.js"></script>
+</body>
+</html>
