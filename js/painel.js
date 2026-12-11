@@ -432,7 +432,7 @@ function vLogin(){
   <button class="btn primary" id="lIn">Entrar</button><div class="toolbar"><button class="btn ghost sm" id="lReset">Esqueci a senha</button><button class="btn ghost sm" id="lNew">Criar minha conta</button></div><div class="small" id="lMsg"></div>`}</div></div>`;
   if (DB.demo) { $('#lDemo').onclick = async () => { await DB.login(); if (!(await DB.listPacientes()).length) await semearDemo(); iniciar(); }; return; }
   const msg = t => $('#lMsg').textContent = t;
-  $('#lIn').onclick = async () => { try { await DB.login($('#lMail').value.trim(), $('#lPw').value); iniciar(); } catch (e) { msg('Não entrou: ' + (e.message.includes('Invalid') ? 'e-mail ou senha incorretos.' : e.message)); } };
+  $('#lIn').onclick = async () => { if ($('#lIn').disabled) return; $('#lIn').disabled = true; try { await DB.login($('#lMail').value.trim(), $('#lPw').value); iniciar(); } catch (e) { msg('Não entrou: ' + (e.message.includes('Invalid') ? 'e-mail ou senha incorretos.' : e.message)); } finally { if ($('#lIn')) $('#lIn').disabled = false; } };
   $('#lPw').onkeydown = e => { if (e.key === 'Enter') $('#lIn').click(); };
   $('#lNew').onclick = async () => { const em = $('#lMail').value.trim(), pw = $('#lPw').value; if (!em || pw.length < 8) return msg('Preencha o e-mail e uma senha de pelo menos 8 caracteres.'); try { const r = await DB.cadastrar(em, pw); if (r?.session) iniciar(); else msg('Conta criada. Confirme pelo link que chegou no seu e-mail e depois entre aqui.'); } catch (e) { msg(e.message); } };
   $('#lReset').onclick = async () => { const em = $('#lMail').value.trim(); if (!em) return msg('Escreva o seu e-mail primeiro.'); try { await DB.recuperar(em); msg('Enviamos um link para criar uma nova senha.'); } catch (e) { msg(e.message); } };
@@ -473,7 +473,9 @@ async function semearDemo(){
 }
 
 /* ---------- partida ---------- */
-async function iniciar(){
+let iniciando = null;
+function iniciar(){ if (!iniciando) iniciando = _iniciar().finally(() => { iniciando = null; }); return iniciando; }
+async function _iniciar(){
   try {
     const s = await DB.session();
     if (!s) return vLogin();
