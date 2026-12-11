@@ -63,6 +63,60 @@ function agendaUrl(p){
   return u.href;
 }
 
+/* ---------- Google Agenda (consulta com Meet) ---------- */
+const GCID = () => (window.RETORNO_CONFIG || {}).GOOGLE_CLIENT_ID || '';
+let gTok = null;
+function tokenGoogle(){
+  if (gTok && gTok.exp > Date.now() + 60e3) return Promise.resolve(gTok.v);
+  return new Promise((res, rej) => {
+    if (!window.google?.accounts?.oauth2) return rej(new Error('O login do Google não carregou. Recarregue a página.'));
+    const cli = google.accounts.oauth2.initTokenClient({ client_id: GCID(), scope: 'https://www.googleapis.com/auth/calendar.events', prompt: gTok ? '' : undefined,
+      callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); gTok = { v: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 }; res(gTok.v); },
+      error_callback: e => rej(new Error(e.type === 'popup_closed' ? 'Janela do Google fechada antes de autorizar.' : (e.message || 'Google recusou o acesso.'))) });
+    cli.requestAccessToken();
+  });
+}
+function agendarConsulta(p){
+  const amanha = ymd(addDays(hoje(), 1));
+  modal({ title: 'Agendar consulta', sub: esc(p.nome) + ' · cria o evento no seu Google Agenda', body: `
+    <div class="row"><label class="f">Data<input id="agD" type="date" value="${amanha}"></label><label class="f">Horário<input id="agH" type="time" value="19:00" step="300"></label><label class="f">Duração<select id="agDur">${[30, 45, 60, 90].map(m => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${m} min</option>`).join('')}</select></label></div>
+    <div class="row"><label class="check"><input type="radio" name="agT" value="online" checked> <span>Online, com Google Meet</span></label><label class="check"><input type="radio" name="agT" value="presencial"> <span>Presencial</span></label></div>
+    <label class="f" id="agLocW" hidden>Local<input id="agLoc" value="Studio Bloom Pilates · Chácara Primavera, Campinas"></label>
+    <label class="f">E-mail do paciente<input id="agMail" type="email" value="${esc(p.email || '')}" placeholder="Opcional: recebe o convite e o lembrete do Google"></label>
+    <label class="f">Observação no evento<input id="agObs" placeholder="Ex.: retorno do 2º mês, trazer exames"></label>
+    <div class="small">Na primeira vez o Google pede para você autorizar o app. Ele avisa que o app não é verificado: é normal, porque o app é só seu. Clique em Avançado e continue.</div>`,
+    foot: `<button class="btn" data-close>Cancelar</button><button class="btn primary" id="agOk">${ic('cal')}Criar na agenda</button>` });
+  $$('input[name=agT]').forEach(r => r.onchange = () => { $('#agLocW').hidden = $('input[name=agT]:checked').value !== 'presencial'; });
+  $('#agOk').onclick = async () => {
+    const d = $('#agD').value, h = $('#agH').value, dur = +$('#agDur').value, tipo = $('input[name=agT]:checked').value, mail = $('#agMail').value.trim();
+    if (!d || !h) return toast('Escolha data e horário.');
+    const ini = new Date(`${d}T${h}:00`), fim = new Date(ini.getTime() + dur * 60e3);
+    const loc = s => `${ymd(s)}T${String(s.getHours()).padStart(2, '0')}:${String(s.getMinutes()).padStart(2, '0')}:00`;
+    const ev = { summary: 'Consulta de nutrição · ' + p.nome, description: ['Consulta de acompanhamento nutricional.', $('#agObs').value.trim()].filter(Boolean).join('\n'),
+      start: { dateTime: loc(ini), timeZone: 'America/Sao_Paulo' }, end: { dateTime: loc(fim), timeZone: 'America/Sao_Paulo' },
+      attendees: mail ? [{ email: mail, displayName: p.nome }] : undefined, reminders: { useDefault: true } };
+    if (tipo === 'online') ev.conferenceData = { createRequest: { requestId: 'ret-' + Date.now() + Math.random().toString(36).slice(2, 7), conferenceSolutionKey: { type: 'hangoutsMeet' } } };
+    else ev.location = $('#agLoc').value.trim();
+    const b = $('#agOk'); b.disabled = true; b.textContent = 'Criando…';
+    try {
+      const t = await tokenGoogle();
+      const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates=${mail ? 'all' : 'none'}`, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(ev) });
+      const j = await r.json(); if (!r.ok) { if (r.status === 401) gTok = null; throw new Error(j.error?.message || 'erro ' + r.status); }
+      consultaCriada(p, j, ini, tipo);
+    } catch (e) { b.disabled = false; b.innerHTML = ic('cal') + 'Criar na agenda'; toast('Não deu certo: ' + e.message); }
+  };
+}
+function consultaCriada(p, ev, ini, tipo){
+  const meet = ev.hangoutLink || (ev.conferenceData?.entryPoints || []).find(x => x.entryPointType === 'video')?.uri || '';
+  const quando = ini.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) + ' às ' + ini.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const msg = `Oi, ${primeiro(p.nome)}! Sua consulta está marcada para ${quando}.` + (meet ? `\nLink da chamada (Google Meet): ${meet}` : ev.location ? `\nLocal: ${ev.location}` : '');
+  modal({ title: 'Consulta na agenda', sub: esc(p.nome) + ' · ' + esc(quando), body: `
+    ${meet ? `<div class="row"><input class="in" readonly value="${esc(meet)}" aria-label="Link do Meet"><button class="btn" id="cpMeet" style="flex:0 0 auto">${ic('copy')}Copiar link do Meet</button></div>` : tipo === 'online' ? '<div class="hint warn">O evento foi criado, mas o Google não devolveu o link do Meet. Abra o evento na agenda e adicione o Meet por lá.</div>' : ''}
+    <div class="hint" style="white-space:pre-wrap">${esc(msg)}</div>`,
+    foot: `<a class="btn" target="_blank" rel="noopener" href="${esc(ev.htmlLink && ev.htmlLink.startsWith('https://') ? ev.htmlLink : 'https://calendar.google.com')}">${ic('cal')}Abrir na agenda</a><a class="btn wa" target="_blank" rel="noopener" href="${esc(waUrl(p.whatsapp, msg))}">${ic('wa')}Mandar no WhatsApp</a>` });
+  if ($('#cpMeet')) $('#cpMeet').onclick = () => copiar(meet);
+}
+
 /* ---------- regras do acompanhamento ---------- */
 const doPaciente = id => S.checkins.filter(c => c.paciente_id === id && c.status !== 'cancelado');
 const respondidos = id => doPaciente(id).filter(c => c.status === 'respondido').sort((a, b) => a.respondido_em.localeCompare(b.respondido_em));
@@ -83,15 +137,37 @@ async function carregar(){
   if (!perguntas.length) { S.perguntas = await DB.insertPerguntas(window.PERGUNTAS_PADRAO.map((q, i) => ({ ...q, opcoes: q.opcoes || [], ordem: i }))); }
 }
 
+/* ---------- atualização automática ---------- */
+let assinatura = '';
+const assinar = () => JSON.stringify([S.pacientes.map(p => [p.id, p.status, p.consentimento_em]), S.checkins.map(c => [c.id, c.status, c.respondido_em, c.revisado_em])]);
+async function atualizar(manual){
+  if (!$('#view')) return;
+  try {
+    const [pacientes, checkins] = await Promise.all([DB.listPacientes(), DB.listCheckins()]);
+    const antes = assinatura || assinar(); const novasAntes = paraRevisar().length;
+    Object.assign(S, { pacientes, checkins }); assinatura = assinar();
+    const mudou = assinatura !== antes;
+    if (mudou && !$('#layer').innerHTML && !document.activeElement?.matches?.('input,textarea,select')) render();
+    else if (mudou) $$('#nav .n').forEach(n => n.textContent = paraRevisar().length);
+    const novas = paraRevisar().length - novasAntes;
+    if (novas > 0) toast(novas === 1 ? 'Chegou 1 resposta de check-in.' : `Chegaram ${novas} respostas de check-in.`);
+    else if (manual) toast(mudou ? 'Atualizado.' : 'Nada novo por enquanto.');
+  } catch (e) { if (manual) toast('Não consegui atualizar: ' + e.message); }
+}
+setInterval(() => { if (document.visibilityState === 'visible') atualizar(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') atualizar(); });
+window.addEventListener('focus', () => atualizar());
+
 /* ---------- casca ---------- */
 const NAV = [['inicio','Início','home'],['pacientes','Pacientes','users'],['perguntas','Perguntas','list'],['config','Configurações','gear']];
 function rota(){ const h = decodeURIComponent(location.hash.slice(1)); if (h.startsWith('paciente/')) return ['paciente', h.slice(9)]; return [NAV.some(n => n[0] === h) ? h : 'inicio']; }
 function casca(){
   $('#root').innerHTML = `<div class="top"><button class="btn ghost sm" id="openNav" aria-label="Abrir menu">${ic('menu')}</button>Retorno</div>
   <div class="app" id="app"><nav class="rail" aria-label="Menu"><div class="brand"><span class="mark">${ic('check')}</span>Retorno</div><div class="nav" id="nav"></div>
-  <div class="rail-foot"><div class="small" style="padding:0 8px">${esc(S.cfg.nome || 'Seu consultório')}${S.cfg.crn ? '<br>' + esc(S.cfg.crn) : ''}</div><button class="btn ghost" id="sair" style="justify-content:flex-start">${ic('out')}Sair</button></div></nav>
+  <div class="rail-foot"><button class="btn ghost" id="atuz" style="justify-content:flex-start">↻ Atualizar</button><div class="small" style="padding:0 8px">${esc(S.cfg.nome || 'Seu consultório')}${S.cfg.crn ? '<br>' + esc(S.cfg.crn) : ''}</div><button class="btn ghost" id="sair" style="justify-content:flex-start">${ic('out')}Sair</button></div></nav>
   <main class="main"><div class="wrap" id="view"></div></main></div>`;
   $('#openNav').onclick = () => $('#app').classList.toggle('open');
+  $('#atuz').onclick = () => atualizar(true);
   $('#sair').onclick = async () => { await DB.sair(); location.hash = ''; iniciar(); };
 }
 function render(){
@@ -198,7 +274,7 @@ function vPaciente(id){
   const d = p.fim ? diasAte(p.fim) : null;
   return `<a href="#pacientes" class="small" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px">${ic('back').replace('<svg', '<svg style="width:14px;height:14px"')}Pacientes</a>
   <div class="toolbar"><div style="display:flex;gap:14px;align-items:center"><span class="avatar" style="width:52px;height:52px;font-size:18px">${esc(iniciais(p.nome))}</span><div><h1>${esc(p.nome)}</h1><div class="small" style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${p.status === 'ativo' ? pill('Ativo', 'good') : p.status === 'pausado' ? pill('Pausado', 'warn') : pill('Finalizado')} ${esc(p.servico || '')}${p.fim ? ` · termina em ${fmt(p.fim)}${d !== null && d >= 0 && d <= 15 ? ' ' + pill('faltam ' + d + ' d', 'warn') : ''}` : ''} · check-in a cada ${p.frequencia_dias} dias</div></div></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" target="_blank" rel="noopener" href="${esc(waUrl(p.whatsapp))}">${ic('wa')}WhatsApp</a><a class="btn" target="_blank" rel="noopener" href="${esc(agendaUrl(p))}" title="Abre o Google Agenda com a consulta preenchida. Clique em Adicionar videoconferência do Google Meet antes de salvar.">${ic('cal')}Agendar consulta</a><button class="btn" id="edP">${ic('edit')}Editar</button>${s.aberto ? `<button class="btn primary" id="verAb">Check-in em aberto</button>` : `<button class="btn primary" id="novoC">${ic('plus')}Novo check-in</button>`}</div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" target="_blank" rel="noopener" href="${esc(waUrl(p.whatsapp))}">${ic('wa')}WhatsApp</a>${GCID() ? `<button class="btn" id="agendar">${ic('cal')}Agendar consulta</button>` : `<a class="btn" target="_blank" rel="noopener" href="${esc(agendaUrl(p))}" title="Abre o Google Agenda com a consulta preenchida. Clique em Adicionar videoconferência do Google Meet antes de salvar.">${ic('cal')}Agendar consulta</a>`}<button class="btn" id="edP">${ic('edit')}Editar</button>${s.aberto ? `<button class="btn primary" id="verAb">Check-in em aberto</button>` : `<button class="btn primary" id="novoC">${ic('plus')}Novo check-in</button>`}</div></div>
   ${s.aberto ? `<div class="hint">Check-in criado em ${fmt(s.aberto.criado_em)} ainda sem resposta. <a href="#" id="verAb2">Ver link e reenviar</a></div>` : s.devido && p.status === 'ativo' ? `<div class="hint warn">O check-in deste paciente venceu. Monte o próximo quando quiser.</div>` : p.status === 'ativo' ? `<div class="hint">Próximo check-in em ${fmt(s.prox)}.</div>` : ''}
   ${p.link_token ? `<section class="panel pad" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="grow" style="min-width:220px"><div class="small">Link fixo de check-in de ${esc(primeiro(p.nome))}. Mande uma vez; ele sempre abre o check-in da vez.</div><input class="in" readonly id="lnkFixo" value="${esc(linkPaciente(p))}" aria-label="Link fixo do paciente" style="margin-top:6px"></div><button class="btn" id="cpFixo">${ic('copy')}Copiar link</button><a class="btn wa" target="_blank" rel="noopener" href="${esc(waUrl(p.whatsapp, 'Oi, ' + primeiro(p.nome) + '! Este é o seu link de check-in. Salva aí, ele vale para todos os próximos: ' + linkPaciente(p)))}">${ic('wa')}Mandar link</a></section>` : ''}
   <div class="tabs">${[['evolucao','Evolução'],['checkins','Check-ins (' + lst.length + ')'],['dados','Dados']].map(([k, t]) => `<button class="${aba === k ? 'on' : ''}" data-aba="${k}">${t}</button>`).join('')}</div>
@@ -209,6 +285,7 @@ BIND.paciente = id => {
   $$('[data-aba]').forEach(b => b.onclick = () => { S.aba[id] = b.dataset.aba; render(); });
   $('#edP').onclick = () => formPaciente(p);
   if ($('#cpFixo')) $('#cpFixo').onclick = () => copiar(linkPaciente(p));
+  if ($('#agendar')) $('#agendar').onclick = () => agendarConsulta(p);
   if ($('#novoC')) $('#novoC').onclick = () => editorCheckin(p);
   const ab = situacao(p).aberto; ['#verAb', '#verAb2'].forEach(s => { if ($(s)) $(s).onclick = e => { e.preventDefault(); verCheckin(ab); }; });
   $$('[data-ver]').forEach(b => b.onclick = () => verCheckin(S.checkins.find(c => c.id === b.dataset.ver)));
@@ -483,7 +560,7 @@ async function _iniciar(){
   try {
     const s = await DB.session();
     if (!s) return vLogin();
-    await carregar(); casca(); render();
+    await carregar(); assinatura = assinar(); casca(); render();
   } catch (e) { console.error(e); $('#root').innerHTML = `<div class="login"><div class="panel pad"><b>Não consegui abrir o painel.</b><p class="small">${esc(e.message)}</p><button class="btn" onclick="location.reload()">Tentar de novo</button></div></div>`; }
 }
 DB.onAuth(ev => { if (ev === 'PASSWORD_RECOVERY') setTimeout(pedirNovaSenha, 400); });

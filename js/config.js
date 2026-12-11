@@ -2,5 +2,7 @@
 // Enquanto estiver vazio, o app roda em MODO DEMONSTRAÇÃO: os dados ficam só neste navegador.
 window.RETORNO_CONFIG = {
   SUPABASE_URL: 'https://slhudixuglbbvxkjyjre.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable_mBuaf7SGZcDP_zCAOLQAow_HhZSJ2Lo'
+  SUPABASE_ANON_KEY: 'sb_publishable_mBuaf7SGZcDP_zCAOLQAow_HhZSJ2Lo',
+  // Google Cloud > projeto retorno-agenda > Clientes OAuth (público por natureza)
+  GOOGLE_CLIENT_ID: ''
 };
